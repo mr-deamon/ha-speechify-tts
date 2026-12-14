@@ -27,5 +27,75 @@
     "abort": {
       "already_configured": "This API key is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Speechify TTS options",
+        "description": "Choose what to change.",
+        "data": {
+          "action": "Action"
+        }
+      },
+      "defaults": {
+        "title": "Default voice settings",
+        "description": "These defaults apply to every tts.speak call that does not override them.",
+        "data": {
+          "voice": "Voice",
+          "model": "Model",
+          "language": "Language (e.g. de-DE; leave empty to use the voice's own language)",
+          "text_normalization": "Text normalization",
+          "loudness_normalization": "Loudness normalization"
+        }
+      },
+      "add_profile": {
+        "title": "Add voice profile",
+        "description": "A profile bundles voice, model and normalization settings under a name you can pass as voice_profile with tts.speak.",
+        "data": {
+          "name": "Profile name",
+          "voice": "Voice",
+          "model": "Model",
+          "language": "Language (optional; leave empty to use the voice's own language)",
+          "text_normalization": "Text normalization",
+          "loudness_normalization": "Loudness normalization"
+        }
+      },
+      "edit_profile": {
+        "title": "Edit voice profile",
+        "description": "Profiles cannot be renamed; delete and re-add to change the name.",
+        "data": {
+          "profile": "Profile"
+        }
+      },
+      "edit_form": {
+        "title": "Edit voice profile",
+        "data": {
+          "voice": "Voice",
+          "model": "Model",
+          "language": "Language (optional; leave empty to use the voice's own language)",
+          "text_normalization": "Text normalization",
+          "loudness_normalization": "Loudness normalization"
+        }
+      },
+      "delete_profile": {
+        "title": "Delete voice profile",
+        "data": {
+          "profile": "Profile"
+        }
+      },
+      "delete_confirm": {
+        "title": "Delete voice profile",
+        "description": "Delete this profile? This cannot be undone.",
+        "data": {
+          "confirm": "Delete this profile"
+        }
+      }
+    },
+    "error": {
+      "duplicate": "A profile with this name already exists.",
+      "name_required": "Give the profile a name.",
+      "cannot_connect": "Could not reach the Speechify API.",
+      "no_profiles": "No voice profiles exist yet — add one first."
+    }
   }
 }

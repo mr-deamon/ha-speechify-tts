@@ -7,7 +7,8 @@ from typing import Any
 
 import aiohttp
 import probatio
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -22,6 +23,7 @@ from homeassistant.helpers.selector import (
 from . import const
 from .api import SpeechifyApiError, SpeechifyClient
 from .helpers import fetch_voice_select_options
+from .options_flow import SpeechifyOptionsFlow
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,6 +44,12 @@ class SpeechifyConfigFlow(ConfigFlow, domain=const.DOMAIN):
     """Handle the Speechify TTS config flow."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow for this entry."""
+        return SpeechifyOptionsFlow()
 
     def __init__(self) -> None:
         """Initialize the flow."""

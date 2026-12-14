@@ -959,7 +959,7 @@ git commit -m "feat: config flow with live key validation and skippable defaults
 - Consumes: `fetch_voice_select_options` (Task 5), `const.CONF_PROFILES` and config keys (Task 1), entry data/options shape (spec §10).
 - Produces:
   - `SpeechifyOptionsFlow(OptionsFlow)` with steps: `init` (menu), `defaults`, `add_profile`, `edit_profile` (name select → form), `delete_profile` (name select), `delete_confirm`.
-  - Registration: `SpeechifyConfigFlow.async_get_options_flow(config_entry)` classmethod returning `SpeechifyOptionsFlow()`.
+  - Registration: `SpeechifyConfigFlow.async_get_options_flow(config_entry)` (`@staticmethod @callback` in HA 2026.x) returning `SpeechifyOptionsFlow()`.
   - Profile dict shape (stored in `entry.options[const.CONF_PROFILES]`, append order = creation order): `{"name", "voice_id", "model", "language"?, "text_normalization", "loudness_normalization"}`.
   - `strings.json`/`translations/en.json` `options` section: menu + all step titles/fields/errors (`duplicate` name error).
 
@@ -971,7 +971,7 @@ git commit -m "feat: config flow with live key validation and skippable defaults
 - `edit_profile`: first form selects profile **by name** (immutable name in v1 — the edit form has no name field); second form prefilled; on success replace in place and finish via `async_create_entry`.
 - `delete_profile`: select by name → `delete_confirm` step with Boolean `confirm`; False → back to `init`; True → remove and finish via `async_create_entry`.
 - Catalog fetch for voice selectors uses `fetch_voice_select_options(session, token, include_voice_id=<current>)`; on failure show `base` error `cannot_connect` (no partial progress).
-- **Version check:** the options flow accesses its entry via `self.config_entry` in current HA; if the installed version raises `AttributeError`, use the version's equivalent accessor (first options-flow test run reveals it).
+- **Version check (RESOLVED):** `self.config_entry` works — `OptionsFlow` in HA 2026.10 has no `__init__(config_entry)`; the entry is resolved lazily via the `config_entry` property.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -979,25 +979,29 @@ git commit -m "feat: config flow with live key validation and skippable defaults
 
 ```python
 """Tests for the Speechify options flow."""
+import aresponses
 import pytest
 from homeassistant import config_entries
 
 from custom_components.speechify_tts import const
-from tests.support import voice_json  # noqa: F401 — used via aresponses mocks below
-
-from custom_components.speechify_tts.api import SpeechifyClient  # noqa: F401
+from tests.support import json_response, voice_json, voices_page
 
 
 async def _start_options(hass, entry):
-    return await hass.config_entries.options_flow.async_init(
+    return await hass.config_entries.options.async_init(
         entry.entry_id, context={"source": config_entries.SOURCE_USER})
 
 
 async def _submit(hass, result, user_input):
-    return await hass.config_entries.flow.async_configure(result["flow_id"], user_input=user_input)
+    # Options flows live under their own manager (hass.config_entries.options);
+    # the shared hass.config_entries.flow manager only knows config flows.
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input=user_input)
 ```
 
-(If `hass.config_entries.options_flow.async_init` has a different signature in the installed PHCC version, adapt the helper — everything else stays.)
+(Adaptation, confirmed on first run: options flows are managed by
+`hass.config_entries.options` — starting via that manager and continuing via
+`hass.config_entries.flow.async_configure` raises `UnknownFlow`.)
 
 Tests (each drives the step sequence end-to-end; mock `/v1/voices` with `voice_json` pages whenever a voice dropdown is built):
 
@@ -1008,7 +1012,7 @@ Tests (each drives the step sequence end-to-end; mock `/v1/voices` with `voice_j
 - `test_delete_profile_flow` — menu → `delete_profile` → select "P" → confirm step → submit `confirm=True` → `entry.options.get(CONF_PROFILES, []) == []`.
 - `test_edit_defaults_updates_entry_data` — menu → `edit_defaults` → change voice/model → `entry.data[const.CONF_DEFAULT_VOICE_ID]` updated; `entry.options` untouched.
 
-Each test needs the entry set up or at least registered (`speechify_entry` fixture, plus `await hass.config_entries.async_setup(entry.entry_id)` where the options flow requires a loaded entry — verify in first run and keep consistent).
+Each test needs the entry registered (`speechify_entry` fixture); it does **not** need to be set up — the options flow only touches `entry.data`/`entry.options`. Seed existing profiles with `hass.config_entries.async_update_entry(entry, options=...)` (a sync `@callback`; `entry.options` itself is a read-only `MappingProxyType`).
 
 - [ ] **Step 2: Run tests to verify they fail**
 
@@ -1029,6 +1033,28 @@ Run: `.venv/bin/pytest tests/test_options_flow.py -v` → 6 PASS. Full suite: `.
 git add custom_components/speechify_tts/ tests/test_options_flow.py
 git commit -m "feat: options flow for defaults and voice profile management"
 ```
+
+**Adaptations applied (HA 2026.10.4, 2026-12-14):**
+
+1. Options flows live under `hass.config_entries.options` (its own
+   `OptionsFlowManager`); continuing them via `hass.config_entries.flow`
+   raises `UnknownFlow`. Tests use `options.async_init` + `options.async_configure`.
+2. `OptionsFlow` has no `__init__(config_entry)` in 2026.x — the entry is the
+   lazy `self.config_entry` property; `async_get_options_flow` is a
+   `@staticmethod @callback`; mutating paths finish via the base
+   `async_create_entry(data=<complete options dict>)` (no title), which the
+   manager writes with `async_update_entry(entry, options=...)`.
+3. `entry.options` is a read-only `MappingProxyType`; tests seed profiles via
+   `hass.config_entries.async_update_entry` (sync `@callback`, no `await`).
+4. Two extra error strings beyond the plan's list: `name_required` (empty
+   profile name) and `no_profiles` (edit/delete chosen with zero profiles —
+   re-shows the init menu with the error).
+5. Profile form split into `_profile_schema()` (name + settings, for add) and
+   `_voice_settings_schema()` (settings only, for the immutable-name edit
+   form); voice options are fetched once per flow and cached across
+   re-shows (duplicate-name error re-shows without re-fetching).
+6. Prefill via `add_suggested_values_to_schema` works with probatio markers
+   (marker hashes equal the plain string key).
 
 ---
 
