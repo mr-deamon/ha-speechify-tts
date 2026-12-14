@@ -1,6 +1,6 @@
 [project]
 name = "speechify-tts"
-version = "0.1.0"
+version = "0.1.1"
 description = "Speechify TTS custom integration for Home Assistant"
 requires-python = ">=3.14"
 
