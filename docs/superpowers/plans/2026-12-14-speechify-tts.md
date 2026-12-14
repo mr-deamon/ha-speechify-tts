@@ -459,7 +459,7 @@ def voices_page(voices, has_more=False, next_cursor=None):
 
 Append to `tests/test_api.py` (imports: `Voice` from api, `voice_json`/`voices_page` from support):
 
-
+```python
 async def test_list_voices_parses_fields(aresponses, hass):
     aresponses.add(
         "api.speechify.ai", "/v1/voices", "get",
