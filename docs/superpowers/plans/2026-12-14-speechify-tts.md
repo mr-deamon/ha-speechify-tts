@@ -1223,6 +1223,30 @@ git add scripts/live_smoke.py README.md hacs.json LICENSE
 git commit -m "docs: README, HACS metadata, MIT license, live smoke script"
 ```
 
+**Adaptations applied (2026-12-14):**
+
+1. Smoke script gains a `--language` flag (plan Step 1 lists only `--text`,
+   `--out`, `--list-only`) so Step 3's `de` vs `de-DE` language check can run
+   straight from the script instead of editing code.
+2. `billable_characters_count` is not carried on `SpeechAudio`, so the script
+   prints the byte size only (plan said "if exposed" — it isn't).
+3. The script also catches `aiohttp.ClientError`/`TimeoutError` with a clear
+   message (plan only named `SpeechifyApiError`).
+4. README dev setup uses direct pinned `pip install` of the dev stack rather
+   than `pip install -e ".[dev]"` — `pyproject.toml` has no build backend and
+   the integration isn't an installable package (tests import it from the repo
+   root). Pinned versions mirror the `dev` extra.
+5. README `tts.speak` examples verified against HA 2026.10: it's an entity
+   service requiring `media_player_entity_id` + `message` (optional
+   `options`/`language`/`cache`), and nested templates inside `options` are
+   rendered by `template.render_complex`, so the dynamic-`voice_id` example is
+   valid.
+6. **Step 3 (live run) is user-gated** — it needs the real `SPEECHIFY_API_KEY`
+   and the user's network. Deferred to the acceptance pass with Task 9; the
+   no-key path (Step 2) and `--help` were verified here. Open item 15.1
+   (language codes) was already resolved from the docs (bare + regional codes
+   both accepted), so the live run is confirmation, not expected to change code.
+
 ---
 
 ### Task 9: Acceptance on the user's Home Assistant (manual, user-assisted)
