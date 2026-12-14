@@ -242,6 +242,9 @@ Create `tests/support.py` (shared response bodies/helpers for all test modules):
 ```python
 """Shared fixtures and helpers for tests."""
 import base64
+import json
+
+import aresponses
 
 SPEECH_OK_BODY = {
     "audio_data": base64.b64encode(b"FAKE-MP3-BYTES").decode(),
@@ -254,6 +257,17 @@ ERROR_BODY = {
     "error": {"code": "unauthorized", "message": "Invalid API key."},
     "request_id": "req_123",
 }
+
+
+def json_response(data, status=200):
+    """Build an aresponses response with a JSON body.
+
+    aresponses 3.x passes the body straight to aiohttp's web.Response, which
+    rejects dicts — serialize explicitly instead.
+    """
+    return aresponses.Response(
+        text=json.dumps(data), status=status, content_type="application/json"
+    )
 ```
 
 `tests/test_api.py`:
@@ -264,7 +278,7 @@ import pytest
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from custom_components.speechify_tts.api import SpeechAudio, SpeechifyApiError, SpeechifyClient
-from tests.support import ERROR_BODY, SPEECH_OK_BODY
+from tests.support import ERROR_BODY, SPEECH_OK_BODY, json_response
 
 
 async def _make_client(hass, token="sk_test_token"):
@@ -275,11 +289,11 @@ async def _make_client(hass, token="sk_test_token"):
 
 Test bodies (assertions are the contract; write them against `aresponses` exactly as specified):
 
-
+```python
 async def test_speech_happy_path(aresponses, hass):
     aresponses.add(
         "api.speechify.ai", "/v1/audio/speech", "post",
-        aresponses.Response(body=SPEECH_OK_BODY, status=200),
+        json_response(SPEECH_OK_BODY),
     )
     client = await _make_client(hass)
     result = await client.speech("Hello", voice_id="voice_1", model="simba-3.5")
@@ -294,7 +308,7 @@ async def test_speech_sends_expected_request(aresponses, hass):
     async def handler(request):
         seen["auth"] = request.headers.get("Authorization")
         seen["body"] = await request.json()
-        return aresponses.Response(body=SPEECH_OK_BODY, status=200)
+        return json_response(SPEECH_OK_BODY)
 
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post", handler)
     client = await _make_client(hass)
@@ -315,7 +329,7 @@ async def test_speech_omits_language_when_unset(aresponses, hass):
 
     async def handler(request):
         seen["body"] = await request.json()
-        return aresponses.Response(body=SPEECH_OK_BODY, status=200)
+        return json_response(SPEECH_OK_BODY)
 
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post", handler)
     client = await _make_client(hass)
@@ -326,7 +340,7 @@ async def test_speech_omits_language_when_unset(aresponses, hass):
 async def test_speech_error_envelope_raises_typed_error(aresponses, hass):
     aresponses.add(
         "api.speechify.ai", "/v1/audio/speech", "post",
-        aresponses.Response(body=ERROR_BODY, status=401),
+        json_response(ERROR_BODY, status=401),
     )
     client = await _make_client(hass)
     with pytest.raises(SpeechifyApiError) as exc:
@@ -348,7 +362,7 @@ async def test_speech_validation_fields_appended(aresponses, hass):
     }
     aresponses.add(
         "api.speechify.ai", "/v1/audio/speech", "post",
-        aresponses.Response(body=body, status=400),
+        json_response(body, status=400),
     )
     client = await _make_client(hass)
     with pytest.raises(SpeechifyApiError) as exc:
@@ -439,7 +453,7 @@ def voice_json(vid="voice_1", name="Voice One", **over):
     return base
 
 
-async def voices_page(voices, has_more=False, next_cursor=None):
+def voices_page(voices, has_more=False, next_cursor=None):
     return {"voices": voices, "has_more": has_more, "next_cursor": next_cursor}
 ```
 
@@ -449,7 +463,7 @@ Append to `tests/test_api.py` (imports: `Voice` from api, `voice_json`/`voices_p
 async def test_list_voices_parses_fields(aresponses, hass):
     aresponses.add(
         "api.speechify.ai", "/v1/voices", "get",
-        aresponses.Response(body=await voices_page([voice_json()]), status=200),
+        json_response(voices_page([voice_json()])),
     )
     client = await _make_client(hass)
     voices = await client.list_voices()
@@ -471,11 +485,11 @@ async def test_list_voices_short_page_with_has_more_continues(aresponses, hass):
         if calls["n"] == 1:
             # short page (1 < limit 200) but has_more is true
             return aresponses.Response(
-                body=await voices_page([voice_json("v1")], has_more=True, next_cursor="c2"),
+                body=voices_page([voice_json("v1")], has_more=True, next_cursor="c2"),
                 status=200)
         assert request.query.get("cursor") == "c2"
         return aresponses.Response(
-            body=await voices_page([voice_json("v2", "Voice Two")], has_more=False),
+            body=voices_page([voice_json("v2", "Voice Two")], has_more=False),
             status=200)
 
     aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
@@ -491,7 +505,7 @@ async def test_list_voices_max_voices_stops_early(aresponses, hass):
     async def handler(request):
         calls["n"] += 1
         return aresponses.Response(
-            body=await voices_page([voice_json(f"v{i}") for i in range(5)],
+            body=voices_page([voice_json(f"v{i}") for i in range(5)],
                                     has_more=True, next_cursor="c2"),
             status=200)
 
@@ -507,7 +521,7 @@ async def test_list_voices_passes_filters(aresponses, hass):
 
     async def handler(request):
         seen["query"] = dict(request.query)
-        return aresponses.Response(body=await voices_page([]), status=200)
+        return json_response(voices_page([]))
 
     aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
     client = await _make_client(hass)
@@ -521,7 +535,7 @@ async def test_list_voices_passes_filters(aresponses, hass):
 async def test_list_voices_error_raises(aresponses, hass):
     aresponses.add(
         "api.speechify.ai", "/v1/voices", "get",
-        aresponses.Response(body=ERROR_BODY, status=401),
+        json_response(ERROR_BODY, status=401),
     )
     client = await _make_client(hass)
     with pytest.raises(SpeechifyApiError):
@@ -596,7 +610,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.speechify_tts import const, tts
-from tests.support import ERROR_BODY, SPEECH_OK_BODY
+from tests.support import ERROR_BODY, SPEECH_OK_BODY, json_response
 
 DEFAULTS = {"voice_id": "v_default", "model": "simba-3.0"}
 PROFILE = {"name": "Announcer", "voice_id": "v_profile", "model": "simba-3.5",
@@ -654,13 +668,13 @@ Pipeline tests (via `async_speak` with `hass` + `speechify_entry` fixtures):
 ```python
 async def test_async_speak_happy_path(aresponses, hass, speechify_entry):
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post",
-                   aresponses.Response(body=SPEECH_OK_BODY, status=200))
+                   json_response(SPEECH_OK_BODY))
     ext, data = await tts.async_speak(hass, speechify_entry, "Hi", None, None)
     assert (ext, data) == (".mp3", b"FAKE-MP3-BYTES")
 async def test_length_guard_boundary(aresponses, hass, speechify_entry):
     # exactly at the limit: proceeds to the API
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post",
-                   aresponses.Response(body=SPEECH_OK_BODY, status=200))
+                   json_response(SPEECH_OK_BODY))
     ext, _ = await tts.async_speak(hass, speechify_entry, "a" * 2000, None, None)
     assert ext == ".mp3"
 
@@ -674,7 +688,7 @@ async def test_length_guard_over_limit_no_http(hass, speechify_entry):
 
 async def test_api_error_401_maps_to_clear_message(aresponses, hass, speechify_entry):
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post",
-                   aresponses.Response(body=ERROR_BODY, status=401))
+                   json_response(ERROR_BODY, status=401))
     await hass.config_entries.async_setup(speechify_entry.entry_id)
     await hass.async_block_till_done()
     with pytest.raises(HomeAssistantError) as exc:
@@ -687,7 +701,7 @@ async def test_api_error_401_maps_to_clear_message(aresponses, hass, speechify_e
 async def test_retired_model_gets_suggestion(aresponses, hass, speechify_entry):
     body = {"error": {"code": "model_retired", "message": "Model retired."}, "request_id": "r1"}
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post",
-                   aresponses.Response(body=body, status=400))
+                   json_response(body, status=400))
     with pytest.raises(HomeAssistantError, match="simba-3.5"):
         await tts.async_speak(hass, speechify_entry, "Hi", None, None)
 
@@ -765,7 +779,7 @@ from homeassistant import config_entries
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.speechify_tts import const
-from tests.support import voice_json, voices_page
+from tests.support import json_response, voice_json, voices_page
 
 TOKEN = "sk_test_token"
 
@@ -782,8 +796,7 @@ async def _start_flow(hass):
 
 async def test_invalid_key_shows_error(aresponses, hass):
     aresponses.add("api.speechify.ai", "/v1/voices", "get",
-                   aresponses.Response(body={"error": {"code": "unauthorized",
-                                                        "message": "nope"}}, status=401))
+                   json_response({"error": {"code": "unauthorized", "message": "nope"}}, status=401))
     result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={const.CONF_TOKEN: TOKEN})
@@ -794,7 +807,7 @@ async def test_invalid_key_shows_error(aresponses, hass):
 
 async def test_valid_key_creates_entry_with_defaults(aresponses, hass):
     aresponses.add("api.speechify.ai", "/v1/voices", "get",
-                   aresponses.Response(body=_voices_body(), status=200))
+                   json_response(_voices_body()))
     result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={const.CONF_TOKEN: TOKEN})
@@ -826,7 +839,7 @@ async def test_duplicate_key_rejected(aresponses, hass):
 
 async def test_skip_defaults_creates_entry(aresponses, hass):
     aresponses.add("api.speechify.ai", "/v1/voices", "get",
-                   aresponses.Response(body=_voices_body(), status=200))
+                   json_response(_voices_body()))
     result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={const.CONF_TOKEN: TOKEN})
@@ -840,7 +853,7 @@ async def test_skip_defaults_creates_entry(aresponses, hass):
 async def test_catalog_fetch_failure_still_creates_entry(aresponses, hass):
     # first /v1/voices call (validation) succeeds; second (defaults options) fails
     aresponses.add("api.speechify.ai", "/v1/voices", "get",
-                   aresponses.Response(body=_voices_body(), status=200))
+                   json_response(_voices_body()))
     aresponses.add("api.speechify.ai", "/v1/voices", "get",
                    aresponses.Response(status=500, text="boom"))
     result = await _start_flow(hass)
@@ -983,7 +996,7 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.speechify_tts import const
-from tests.support import voices_page, voice_json
+from tests.support import json_response, voice_json, voices_page
 
 
 async def _mock_voices(aresponses, count=2):
@@ -992,7 +1005,7 @@ async def _mock_voices(aresponses, count=2):
     async def handler(request):
         seen["query"] = dict(request.query)
         return aresponses.Response(
-            body=await voices_page([voice_json(f"v{i}") for i in range(count)]),
+            body=voices_page([voice_json(f"v{i}") for i in range(count)]),
             status=200)
 
     aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
