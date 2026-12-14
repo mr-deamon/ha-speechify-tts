@@ -26,3 +26,23 @@ def json_response(data, status=200):
     return aresponses.Response(
         text=json.dumps(data), status=status, content_type="application/json"
     )
+
+
+def voice_json(vid="voice_1", name="Voice One", **over):
+    base = {
+        "id": vid,
+        "display_name": name,
+        "type": "shared",
+        "locale": "en-US",
+        "gender": "female",
+        "models": [{"name": "simba-3.5", "languages": [{"locale": "en-US"}]}],
+        "staff_pick_rank": 1,
+        "tags": ["warm"],
+        "preview_audio": None,
+    }
+    base.update(over)
+    return base
+
+
+def voices_page(voices, has_more=False, next_cursor=None):
+    return {"voices": voices, "has_more": has_more, "next_cursor": next_cursor}

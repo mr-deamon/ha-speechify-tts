@@ -41,6 +41,36 @@ class SpeechAudio:
     data: bytes
 
 
+@dataclass(frozen=True)
+class Voice:
+    """A voice from the Speechify voice catalog."""
+
+    id: str
+    display_name: str
+    type: str
+    locale: str
+    gender: str
+    models: list[str]  # model names, flattened from models[].name
+    staff_pick_rank: int | None
+    tags: list[str]
+    preview_audio: str | None
+
+    @classmethod
+    def from_dict(cls, raw: dict) -> "Voice":
+        """Build from an API voice object; unknown keys ignored."""
+        return cls(
+            id=raw["id"],
+            display_name=raw["display_name"],
+            type=raw["type"],
+            locale=raw["locale"],
+            gender=raw["gender"],
+            models=[m["name"] for m in raw.get("models", [])],
+            staff_pick_rank=raw.get("staff_pick_rank"),
+            tags=raw.get("tags") or [],
+            preview_audio=raw.get("preview_audio"),
+        )
+
+
 class SpeechifyClient:
     """Client for the endpoints this integration needs."""
 
@@ -122,3 +152,48 @@ class SpeechifyClient:
                 "." + data.get("audio_format", audio_format),
                 base64.b64decode(data["audio_data"]),
             )
+
+    async def list_voices(
+        self,
+        voice_type: str | None = None,
+        locale: str | None = None,
+        gender: str | None = None,
+        model: str | None = None,
+        max_voices: int | None = None,
+    ) -> list[Voice]:
+        """List voices, following pagination until exhausted or max_voices reached."""
+        params: dict[str, str] = {"limit": "200"}
+        if voice_type is not None:
+            params["type"] = voice_type
+        if locale is not None:
+            params["locale"] = locale
+        if gender is not None:
+            params["gender"] = gender
+        if model is not None:
+            params["model"] = model
+
+        voices: list[Voice] = []
+        while True:
+            timeout = aiohttp.ClientTimeout(total=const.VOICES_TIMEOUT_SECONDS)
+            async with self._session.get(
+                self._base_url + const.VOICES_ENDPOINT,
+                params=params,
+                headers=self._headers(),
+                timeout=timeout,
+            ) as resp:
+                if resp.status != 200:
+                    await self._raise_for_error(resp)
+                data = await resp.json()
+
+            voices.extend(Voice.from_dict(v) for v in data.get("voices", []))
+
+            if max_voices is not None and len(voices) >= max_voices:
+                return voices[:max_voices]
+            # A short page is NOT the end — only has_more/next_cursor decide.
+            if not data.get("has_more"):
+                return voices
+            cursor = data.get("next_cursor")
+            if not cursor:
+                # Safety stop: server says more but gives no cursor.
+                return voices
+            params["cursor"] = cursor

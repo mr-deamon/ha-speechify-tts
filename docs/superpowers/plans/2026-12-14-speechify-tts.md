@@ -489,7 +489,8 @@ async def test_list_voices_short_page_with_has_more_continues(aresponses, hass):
         assert request.query.get("cursor") == "c2"
         return json_response(voices_page([voice_json("v2", "Voice Two")], has_more=False))
 
-    aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
+    aresponses.add("api.speechify.ai", "/v1/voices", "get", handler,
+                   repeat=aresponses.INFINITY)  # route is consumed after one hit by default
     client = await _make_client(hass)
     voices = await client.list_voices()
     assert [v.id for v in voices] == ["v1", "v2"]
