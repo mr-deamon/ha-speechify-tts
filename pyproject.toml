@@ -14,6 +14,10 @@ dev = [
   "pytest-asyncio",
   "aresponses",
   "pytest-homeassistant-custom-component==0.13.375",
+  # imported by HA's tts component (and its ffmpeg dependency) at load time;
+  # pinned to the versions in the component manifests
+  "mutagen==1.48.1",
+  "ha-ffmpeg==3.2.2",
 ]
 
 [tool.pytest.ini_options]

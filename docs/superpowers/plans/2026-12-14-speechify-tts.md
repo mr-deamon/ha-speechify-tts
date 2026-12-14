@@ -609,7 +609,7 @@ from homeassistant.exceptions import HomeAssistantError
 from custom_components.speechify_tts import const, tts
 from tests.support import ERROR_BODY, SPEECH_OK_BODY, json_response
 
-DEFAULTS = {"voice_id": "v_default", "model": "simba-3.0"}
+DEFAULTS = {const.CONF_DEFAULT_VOICE_ID: "v_default", const.CONF_DEFAULT_MODEL: "simba-3.0"}
 PROFILE = {"name": "Announcer", "voice_id": "v_profile", "model": "simba-3.5",
            "language": "de-DE", "text_normalization": True, "loudness_normalization": False}
 ```
@@ -703,13 +703,17 @@ async def test_retired_model_gets_suggestion(aresponses, hass, speechify_entry):
         await tts.async_speak(hass, speechify_entry, "Hi", None, None)
 
 
-async def test_network_error_maps_to_clear_message(aresponses, hass, speechify_entry):
+async def test_network_error_maps_to_clear_message(hass, speechify_entry, monkeypatch):
+    # aresponses turns a raising handler into an HTTP 500, not a client-side
+    # connection error — patch the client call to simulate a real network failure.
     import aiohttp
 
-    async def handler(request):
+    from custom_components.speechify_tts.api import SpeechifyClient
+
+    async def boom(self, *args, **kwargs):
         raise aiohttp.ClientConnectionError("boom")
 
-    aresponses.add("api.speechify.ai", "/v1/audio/speech", "post", handler)
+    monkeypatch.setattr(SpeechifyClient, "speech", boom)
     with pytest.raises(HomeAssistantError, match="Could not reach"):
         await tts.async_speak(hass, speechify_entry, "Hi", None, None)
 
@@ -730,6 +734,31 @@ Expected: FAIL — `custom_components.speechify_tts.tts` does not exist.
 - `tts.py`: module logger `_LOGGER = logging.getLogger(__name__)`; `_first_set(*values)` helper; `resolve_speech_settings` per the exact rules above; `async_speak` per the pipeline + error mapping above (client built per call: `SpeechifyClient(async_get_clientsession(hass), entry.data[const.CONF_TOKEN])`); `SpeechifyTTSEntity` reading `self._entry.data` / `self._entry.options.get(const.CONF_PROFILES, [])` **at call time** (options-flow changes apply without restart); platform `async_setup_entry`.
 - Import check: `from homeassistant.components.tts import TTSEntity` and the `async_get_tts_audio(self, message, language, options)` signature must match the installed HA version — adapt if PHCC's HA differs.
 - `__init__.py`: forwarding per the Interfaces block.
+
+**Adaptations applied (HA 2026.10.4, 2026-12-14):**
+
+1. Base class is `TextToSpeechEntity` (`TTSEntity` is gone). `tts.speak` reaches
+   the entity via the media-source path, where the TTS manager's
+   `process_options` validates `language` against `supported_languages` and
+   per-call `options` against `supported_options` — so the entity declares
+   `_attr_supported_options` (our six keys) and overrides the
+   `default_language`/`supported_languages` properties (read from entry data
+   at call time; required at add-time or HA raises AttributeError).
+2. `const.SUPPORTED_LANGUAGES`: the 48 simba-3.5 codes + staff-pick locales
+   from docs.speechify.ai/docs/language-support (fetched 2026-12-14). The
+   page also resolves spec open item 15.1: `language` accepts bare ISO 639-1
+   **and** regional forms ("pt", "pt-BR", "pt-PT" all valid); codes outside
+   the list are accepted but not validated. Passthrough stays as designed.
+3. Network-error test: aresponses turns a raising handler into HTTP 500, not
+   a client-side connection error → monkeypatch `SpeechifyClient.speech`
+   instead (assertion unchanged).
+4. HA 2026 imports the `config_flow` platform unconditionally during entry
+   setup (MIGRATION_ERROR/SETUP_ERROR without it) → temporary stub
+   `config_flow.py` with `class SpeechifyConfigFlow(ConfigFlow, domain=DOMAIN)`
+   lands with this task; Task 5 replaces it.
+5. Test-env deps: the `tts` component imports `mutagen` and (via its
+   `ffmpeg` dependency) `haffmpeg` → added to the dev extra, pinned to the
+   component manifest versions (mutagen 1.48.1, ha-ffmpeg 3.2.2).
 
 - [ ] **Step 4: Run tests to verify they pass**
 
