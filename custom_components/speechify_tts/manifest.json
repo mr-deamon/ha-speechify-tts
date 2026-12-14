@@ -1,0 +1,10 @@
+{
+  "domain": "speechify_tts",
+  "name": "Speechify TTS",
+  "version": "0.1.0",
+  "config_flow": true,
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "codeowners": []
+}

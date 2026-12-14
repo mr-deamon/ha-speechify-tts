@@ -1,0 +1,13 @@
+[project]
+name = "speechify-tts"
+version = "0.1.0"
+description = "Speechify TTS custom integration for Home Assistant"
+requires-python = ">=3.12"
+# Dev/test stack (versions resolved at setup, pinned to each other):
+#   homeassistant 2025.1.4  (pulled in by pytest-homeassistant-custom-component)
+#   pytest-homeassistant-custom-component 0.13.205
+#   pytest, pytest-asyncio, aresponses (latest compatible)
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

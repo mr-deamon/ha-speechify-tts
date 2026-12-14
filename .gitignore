@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+smoke_test.mp3
+*.egg-info/
+.coverage/
+.superpowers/
