@@ -156,13 +156,14 @@ automation:
 
 | Symptom | Likely cause / fix |
 | --- | --- |
-| `401` / "API key was rejected" | The key is wrong or revoked. Create a new one at <https://platform.speechify.ai> and re-enter it via **Configure → reconfigure** (or remove and re-add the integration). |
+| `401` / "API key was rejected" | The key is wrong or revoked. Create a new one at <https://platform.speechify.ai> and re-enter it via **Configure** (or remove and re-add the integration). |
 | `402` / "plan or credits required" | Your Speechify plan is out of credits or the model isn't included. Check your Speechify billing/plan. |
 | `429` / rate limit | You're sending too many requests. Slow down or add delays; Speechify applies per-key rate limits. |
 | "Message too long for Speechify (2000 character limit)" | Split long text into chunks of ≤ 2000 characters. |
 | "Unknown voice profile 'X'" | The profile name doesn't exist. Check the names under **Configure**, or run `speechify_tts.list_voices` to find valid `voice_id`s. |
 | "No voice configured" | No default voice is set and the call passed no `voice_id`/`voice_profile`. Set a default under **Configure** or pass one per call. |
 | "Could not reach the Speechify API" | Network/DNS issue from your HA host, or the API is briefly down. Verify outbound HTTPS access to `api.speechify.ai`. |
+| TTS language list only shows one language (e.g. only English) | Home Assistant filters each engine's languages by the voice-assistant pipeline's language. Change the assistant's language under **Settings → Voice assistants**, and set the integration's language under **Configure** so synthesis matches. |
 
 ---
 
