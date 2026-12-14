@@ -1,15 +1,17 @@
 {
   "domain": "speechify_tts",
   "name": "Speechify TTS",
-  "version": "0.1.0",
-  "config_flow": true,
-  "integration_type": "service",
-  "iot_class": "cloud_polling",
-  "homeassistant": "2025.1.0",
-  "requirements": [],
+  "categories": [
+    "ai_voice.speech"
+  ],
   "codeowners": [
     "@mr-deamon"
   ],
+  "config_flow": true,
   "documentation": "https://github.com/mr-deamon/ha-speechify-tts#readme",
-  "issue_tracker": "https://github.com/mr-deamon/ha-speechify-tts/issues"
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/mr-deamon/ha-speechify-tts/issues",
+  "requirements": [],
+  "version": "0.1.0"
 }

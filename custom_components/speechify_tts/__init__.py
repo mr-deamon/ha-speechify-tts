@@ -9,6 +9,7 @@ import probatio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import const
@@ -22,6 +23,9 @@ from .api import (
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["tts"]
+
+# Configured exclusively through the UI (config entries), never YAML.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(const.DOMAIN)
 
 SERVICE_LIST_VOICES = "list_voices"
 
