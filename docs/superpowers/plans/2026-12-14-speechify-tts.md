@@ -484,13 +484,10 @@ async def test_list_voices_short_page_with_has_more_continues(aresponses, hass):
         calls["n"] += 1
         if calls["n"] == 1:
             # short page (1 < limit 200) but has_more is true
-            return aresponses.Response(
-                body=voices_page([voice_json("v1")], has_more=True, next_cursor="c2"),
-                status=200)
+            return json_response(
+                voices_page([voice_json("v1")], has_more=True, next_cursor="c2"))
         assert request.query.get("cursor") == "c2"
-        return aresponses.Response(
-            body=voices_page([voice_json("v2", "Voice Two")], has_more=False),
-            status=200)
+        return json_response(voices_page([voice_json("v2", "Voice Two")], has_more=False))
 
     aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
     client = await _make_client(hass)
@@ -504,10 +501,9 @@ async def test_list_voices_max_voices_stops_early(aresponses, hass):
 
     async def handler(request):
         calls["n"] += 1
-        return aresponses.Response(
-            body=voices_page([voice_json(f"v{i}") for i in range(5)],
-                                    has_more=True, next_cursor="c2"),
-            status=200)
+        return json_response(
+            voices_page([voice_json(f"v{i}") for i in range(5)],
+                        has_more=True, next_cursor="c2"))
 
     aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
     client = await _make_client(hass)
@@ -1004,9 +1000,8 @@ async def _mock_voices(aresponses, count=2):
 
     async def handler(request):
         seen["query"] = dict(request.query)
-        return aresponses.Response(
-            body=voices_page([voice_json(f"v{i}") for i in range(count)]),
-            status=200)
+        return json_response(
+            voices_page([voice_json(f"v{i}") for i in range(count)]))
 
     aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
     return seen
