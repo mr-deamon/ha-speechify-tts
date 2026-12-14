@@ -1260,33 +1260,76 @@ git commit -m "docs: README, HACS metadata, MIT license, live smoke script"
 
 **Files:** none in repo (verification only; fixes, if any, go through TDD in the owning task's style)
 
-- [ ] **Step 1: Deploy**
+- [x] **Step 1: Deploy** *(done 2026-12-14 via a dedicated test container)*
 
-Copy `custom_components/speechify_tts/` into the container HA's `/config/custom_components/`; restart the container.
+A fresh, isolated HA container `ha-speechify-test` (port 8126, HA **2026.12.0**)
+was started with this repo's `custom_components/` bind-mounted read-only and
+config in `~/.local/share/ha-speechify-test`. The user's three existing HA
+containers (ha-learn-test, ha-kids-learning, ha-mischief-e2e) were left
+untouched. Onboarding was pre-seeded via the onboarding/auth APIs (admin user
+created); the component was discovered and loaded cleanly.
 
-- [ ] **Step 2: Setup via UI**
+- [x] **Step 2: Setup via UI** *(done via the config-flow REST API instead of the UI)*
 
-Settings → Devices & Services → Add Integration → "Speechify TTS" → enter the real API key → pick default voice/model/language. Verify entity `tts.speechify_tts` appears.
+The config entry was created through `POST /api/config/config_entries/flow` —
+the same flow the UI runs: the key was **validated live** against the voices
+endpoint (no 401), then defaults were stored (`default_voice_id:
+henrik-agent` de-DE staff pick #1, `default_model: simba-3.5`, no language
+override). Entry `state=loaded`; entity `tts.speechify_tts` present.
+**Bug found here and fixed via TDD:** the client returned the audio extension
+as `.mp3` (leading dot); the TTS manager compares it against `mp3`, decides
+ffmpeg conversion is needed, and fails with `Unknown input format: '.mp3'`
+(HTTP 500). Fixed in `api.py` (dot-free extension), tests updated red→green,
+committed `4b60e66`, container restarted, re-verified.
 
-- [ ] **Step 3: End-to-end speech**
+- [x] **Step 3: End-to-end speech** *(done via `/api/tts_get_url`; no media player in the test container)*
 
-Developer Tools → Actions → `tts.speak` with `entity_id: tts.speechify_tts`, a short message, and the user's media player. Expected: audible announcement.
+`tts.speak` needs a media player, which the headless container lacks, so the
+identical pipeline (entity → resolver → client → Speechify) was exercised via
+the TTS manager's URL endpoint:
+- default settings (Henrik, de-DE): valid 5.83s/128kbps MP3;
+- per-call `options: {voice_id: harper_32}`: valid 51KB MP3;
+- error path (`voice_id: definitely-not-a-real-voice`): mapped message
+  `Speechify TTS error (404 voice_not_found): Voice not found...` in the HA
+  log (empty 500 body is HA's standard mid-stream behavior).
+Audible confirmation for the user: the generated files are kept at
+`/tmp/speechify-ha-e2e.mp3` and `/tmp/speechify-ha-narrator.mp3`.
 
-- [ ] **Step 4: Profiles + service**
+- [x] **Step 4: Profiles + service** *(done via the options-flow API + WebSocket)*
 
-Configure the integration → add a profile → run `tts.speak` with `options: {voice_profile: "<name>"}` → audible with that voice. Run `speechify_tts.list_voices` (return response) → JSON voice list.
+Options flow driven through `POST /api/config/config_entries/options/flow`
+(menu → add_profile → create_entry): profile `narrator` (harper_32,
+simba-3.5) persisted to `entry.options`. Synthesis with
+`options: {voice_profile: narrator}` produced a valid 44KB MP3 (profile
+resolution works inside HA). `speechify_tts.list_voices` verified over
+WebSocket `call_service` (`success: true`, `locale: de` filter).
 
-- [ ] **Step 5: Assist pipeline (optional)**
+- [ ] **Step 5: Assist pipeline (optional)** — user's choice; not applicable
+in the headless container (no voice satellite).
 
-If the user uses Assist: select the Speechify TTS entity in a pipeline and verify voice responses.
+- [x] **Step 6: Resolve open items & close out** *(§15 fully resolved)*
 
-- [ ] **Step 6: Resolve open items & close out**
+15.1–15.4 resolved in Task 8's live run; **15.5 resolved 2026-12-14**: a
+throwaway automation called `speechify_tts.list_voices` with
+`response_variable: catalog` and rendered `{{ catalog.voices | length }}` →
+**44 voices** (HA 2026.12.0). Spec §15 updated; test automation removed.
+`v0.1.0` tag: pending the user's final sign-off.
 
-Confirm spec §15 items 15.1 (language codes — may already be resolved in Task 8), 15.5 (`response_variable` on the service). Update the spec's §15 with findings; if any behavior changed during acceptance, add the corresponding test + fix and commit. Tag `v0.1.0` if the user wants a release marker:
+**Adaptations applied (2026-12-14):**
 
-```bash
-git tag v0.1.0
-```
+1. Acceptance ran on a **dedicated container** instead of the user's own HA
+   (isolation; their instances belong to other projects). The user still does
+   the UI walkthrough + audible check, and may repeat it on their real HA.
+2. UI-driven steps were replaced by their **REST/WS equivalents** (config
+   flow, options flow, `tts_get_url`, WebSocket `call_service`) so the user
+   only has to log in and eyeball things.
+3. `platform: manual` trigger **no longer exists in HA 2026.12** ("Integration
+   'manual' does not provide trigger support") — the response_variable test
+   automation used `time_pattern` instead. Worth remembering for any future
+   HA-version test harnesses.
+4. `.storage` writes are delayed (`SAVE_DELAY = 1` in config_entries) — read
+   storage a moment after a flow, or you'll see stale data (this briefly
+   looked like an options-flow persistence bug; it wasn't).
 
 ---
 
