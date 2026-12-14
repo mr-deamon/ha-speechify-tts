@@ -30,7 +30,9 @@ async def test_speech_happy_path(aresponses, hass):
     result = await client.speech("Hello", voice_id="voice_1", model="simba-3.5")
     assert isinstance(result, SpeechAudio)
     assert result.data == b"FAKE-MP3-BYTES"
-    assert result.extension == ".mp3"
+    # No leading dot: the HA TTS manager compares this against its preferred
+    # format ("mp3") and runs ffmpeg conversion when they differ.
+    assert result.extension == "mp3"
 
 
 async def test_speech_sends_expected_request(aresponses, hass):

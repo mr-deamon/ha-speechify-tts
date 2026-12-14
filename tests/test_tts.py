@@ -61,7 +61,9 @@ async def test_async_speak_happy_path(aresponses, hass, speechify_entry):
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post",
                    json_response(SPEECH_OK_BODY))
     ext, data = await tts.async_speak(hass, speechify_entry, "Hi", None, None)
-    assert (ext, data) == (".mp3", b"FAKE-MP3-BYTES")
+    # Extension must be dot-free ("mp3"): the TTS manager treats a differing
+    # extension as "needs ffmpeg conversion" and fails on ".mp3" as input fmt.
+    assert (ext, data) == ("mp3", b"FAKE-MP3-BYTES")
 
 
 async def test_length_guard_boundary(aresponses, hass, speechify_entry):
@@ -69,7 +71,7 @@ async def test_length_guard_boundary(aresponses, hass, speechify_entry):
     aresponses.add("api.speechify.ai", "/v1/audio/speech", "post",
                    json_response(SPEECH_OK_BODY))
     ext, _ = await tts.async_speak(hass, speechify_entry, "a" * 2000, None, None)
-    assert ext == ".mp3"
+    assert ext == "mp3"
 
 
 async def test_length_guard_over_limit_no_http(hass, speechify_entry):

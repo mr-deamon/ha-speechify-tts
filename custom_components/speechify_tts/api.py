@@ -52,7 +52,12 @@ NETWORK_ERROR_MESSAGE = "Could not reach the Speechify API — check network and
 
 @dataclass(frozen=True)
 class SpeechAudio:
-    """Synthesized audio: file extension (e.g. ``.mp3``) and raw bytes."""
+    """Synthesized audio: file extension (e.g. ``mp3``, no leading dot) and bytes.
+
+    The extension is returned dot-free because the HA TTS manager compares it
+    against its preferred format and triggers an ffmpeg conversion whenever
+    the two differ — ``".mp3"`` vs ``"mp3"`` would wrongly force conversion.
+    """
 
     extension: str
     data: bytes
@@ -166,7 +171,7 @@ class SpeechifyClient:
                     "unknown", "Malformed synthesis response", resp.status, None
                 )
             return SpeechAudio(
-                "." + data.get("audio_format", audio_format),
+                data.get("audio_format", audio_format),
                 base64.b64decode(data["audio_data"]),
             )
 
