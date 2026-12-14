@@ -205,11 +205,11 @@ speechifyai-tts/
 
 ## 15. Open items to verify during implementation (live key available)
 
-1. **Language codes:** does `POST /v1/audio/speech` accept bare ISO-639-1 (`de`) or require region form (`de-DE`)? Adjust passthrough/normalization accordingly.
-2. **API versioning:** overview mentions "dated versioning" — check `get-started/introduction` whether a version header/param is required or defaults apply; pin consciously.
-3. **Catalog size:** actual number of voices returned for the user's workspace (informs whether the 500-cap matters).
-4. **Synthesis latency** on `simba-3.5` (validates the 60s timeout).
-5. **`response_variable`** behavior on `speechify_tts.list_voices` in the user's HA version.
+1. **Language codes:** ~~does `POST /v1/audio/speech` accept bare ISO-639-1 (`de`) or require region form (`de-DE`)?~~ **RESOLVED 2026-12-14 (live run):** both bare `de` and regional `de-DE` are accepted and return valid audio (2.50s, 128kbps). Passthrough design is correct — **no normalization needed.**
+2. **API versioning:** ~~check `get-started/introduction` whether a version header/param is required.~~ **RESOLVED 2026-12-14 (docs + live run):** raw HTTP callers need only `Authorization: Bearer <key>`; no version header is sent or required. Confirmed live (all calls succeeded without one).
+3. **Catalog size:** ~~actual number of voices for the user's workspace.~~ **RESOLVED 2026-12-14 (live run):** **1108 voices.** This exceeds the 500-option selector cap, so `MAX_SELECT_OPTIONS=500` (staff picks first) is load-bearing and works as designed.
+4. **Synthesis latency:** ~~on `simba-3.5`.~~ **RESOLVED 2026-12-14 (live run):** ~0.5–2.1s for short phrases (2.13s first/cold call, 0.52–0.56s after). Far under the 60s timeout.
+5. **`response_variable`** behavior on `speechify_tts.list_voices` in the user's HA version: **still open** — service side is ready (returns `{"voices": [...]}`, registered `SupportsResponse.OPTIONAL`, unit-tested); end-to-end `response_variable` in an automation is confirmed during Task 9 HA acceptance.
 
 ## 16. Risks
 

@@ -1241,11 +1241,18 @@ git commit -m "docs: README, HACS metadata, MIT license, live smoke script"
    `options`/`language`/`cache`), and nested templates inside `options` are
    rendered by `template.render_complex`, so the dynamic-`voice_id` example is
    valid.
-6. **Step 3 (live run) is user-gated** — it needs the real `SPEECHIFY_API_KEY`
-   and the user's network. Deferred to the acceptance pass with Task 9; the
-   no-key path (Step 2) and `--help` were verified here. Open item 15.1
-   (language codes) was already resolved from the docs (bare + regional codes
-   both accepted), so the live run is confirmation, not expected to change code.
+6. **Step 3 (live run) COMPLETED 2026-12-14** with the user's key (they will
+   rotate it after). Results — all spec §15 items confirmed:
+   - **Catalog: 1108 voices** (15.3) → the 500-option selector cap is
+     load-bearing and works.
+   - **Latency: ~0.5–2.1s** for short phrases, 2.13s cold / 0.52–0.56s warm
+     (15.4) → far under the 60s timeout.
+   - **Language: both `de` and `de-DE` accepted**, each returned a valid
+     2.50s/128kbps MP3 (15.1) → passthrough is correct, **no normalization
+     code added** (docs were right).
+   - Output verified with `file` + mutagen (real MPEG layer III audio), then
+     deleted (not committed). `response_variable` end-to-end (15.5) still
+     awaits the Task 9 HA acceptance.
 
 ---
 
