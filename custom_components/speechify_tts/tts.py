@@ -23,7 +23,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import const
-from .api import SpeechifyApiError, SpeechifyClient
+from .api import NETWORK_ERROR_MESSAGE, SpeechifyApiError, SpeechifyClient, api_error_message
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -154,16 +154,9 @@ async def async_speak(
         )
     except SpeechifyApiError as err:
         _LOGGER.debug("Speechify API error (request_id=%s): %s", err.request_id, err)
-        msg = f"Speechify TTS error ({err.status} {err.code}): {err.message}"
-        if err.code == "model_retired":
-            msg += " — try model 'simba-3.5'"
-        if err.status == 402:
-            msg = f"Speechify plan or credits required: {msg}"
-        raise HomeAssistantError(msg) from err
+        raise HomeAssistantError(api_error_message(err)) from err
     except (aiohttp.ClientError, TimeoutError) as err:
-        raise HomeAssistantError(
-            "Could not reach the Speechify API — check network and try again"
-        ) from err
+        raise HomeAssistantError(NETWORK_ERROR_MESSAGE) from err
 
     return audio.extension, audio.data
 

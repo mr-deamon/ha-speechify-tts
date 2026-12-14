@@ -1067,7 +1067,7 @@ git commit -m "feat: options flow for defaults and voice profile management"
 **Interfaces:**
 - Consumes: `SpeechifyClient.list_voices` (Task 3), `const.DOMAIN`/`CONF_TOKEN` (Task 1).
 - Produces:
-  - Service `speechify_tts.list_voices`; schema (vol): optional `voice_type` (`vol.In(["shared", "personal"])`), `locale` (str), `gender` (`vol.In(["male", "female", "not_specified"])`), `model` (`vol.In(const.MODELS)`).
+  - Service `speechify_tts.list_voices`; schema (probatio): optional `voice_type` (`probatio.In(["shared", "personal"])`), `locale` (str), `gender` (`probatio.In(["male", "female", "not_specified"])`), `model` (`probatio.In(list(const.MODELS))`). Registered with `supports_response=SupportsResponse.OPTIONAL` so `return_response=True` works.
   - Handler: first entry of `hass.config_entries.async_entries(const.DOMAIN)`; none → `HomeAssistantError("No Speechify TTS entry configured")`. Returns `{"voices": [dataclasses.asdict(v) for v in voices]}` (so `response_variable` works).
   - `services.yaml` with UI selectors for the four fields (name "List voices", description incl. the `response_variable` tip).
   - `strings.json`/`translations/en.json` `services.list_voices` section.
@@ -1080,6 +1080,7 @@ git commit -m "feat: options flow for defaults and voice profile management"
 """Tests for the list_voices service."""
 import pytest
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.setup import async_setup_component
 
 from custom_components.speechify_tts import const
 from tests.support import json_response, voice_json, voices_page
@@ -1113,19 +1114,31 @@ async def test_list_voices_passes_filters(aresponses, hass, speechify_entry):
     await hass.async_block_till_done()
     await hass.services.async_call(
         const.DOMAIN, "list_voices",
-        {"voice_type": "personal", "locale": "de", "gender": "female", "model": "simba-3.5"},
+        {"voice_type": "personal", "locale": "de", "gender": "female",
+         "model": "simba-3.5"},
         blocking=True, return_response=True)
     assert seen["query"]["type"] == "personal"
     assert seen["query"]["locale"] == "de"
+    assert seen["query"]["gender"] == "female"
+    assert seen["query"]["model"] == "simba-3.5"
 
 
 async def test_list_voices_no_entry_raises(hass):
+    # With zero entries the component is not loaded automatically; set it up
+    # explicitly to reach the handler's no-entry guard.
+    assert await async_setup_component(hass, const.DOMAIN, {})
     with pytest.raises(HomeAssistantError, match="No Speechify TTS entry"):
         await hass.services.async_call(
             const.DOMAIN, "list_voices", {}, blocking=True, return_response=True)
 ```
 
-(The service must be registered even with zero entries — registration happens in domain `async_setup`, which runs regardless.)
+(The service registers in domain `async_setup`, which HA runs when the
+component loads — i.e. when the first config entry is set up, or via an
+explicit `async_setup_component`. With literally zero entries and no explicit
+load the service is absent, which matches production: no entry means no token
+and no TTS entity either. The no-entry test therefore sets the component up
+explicitly to exercise the handler's "No Speechify TTS entry configured"
+guard.)
 
 - [ ] **Step 2: Run tests to verify they fail**
 
@@ -1134,7 +1147,7 @@ Expected: FAIL — service `list_voices` not registered (`ServiceNotFound`).
 
 - [ ] **Step 3: Implement service registration + `services.yaml` + strings**
 
-In `__init__.py`'s `async_setup`: build `vol.Schema`, register via `hass.services.async_register(const.DOMAIN, "list_voices", handler, schema=SCHEMA)`; handler per the Interfaces block (client built per call from the entry's token + `async_get_clientsession(hass)`; map `SpeechifyApiError` and `aiohttp.ClientError`/`TimeoutError` to `HomeAssistantError` with the same base copy as Task 4). Write `services.yaml` and the `services` strings section.
+In `__init__.py`'s `async_setup`: build a `probatio.Schema`, register via `hass.services.async_register(const.DOMAIN, "list_voices", handler, schema=SCHEMA, supports_response=SupportsResponse.OPTIONAL)`; handler per the Interfaces block (client built per call from the entry's token + `async_get_clientsession(hass)`; map `SpeechifyApiError` and `aiohttp.ClientError`/`TimeoutError` to `HomeAssistantError` via the shared `api_error_message`/`NETWORK_ERROR_MESSAGE` helpers). Write `services.yaml` and the `services` strings section.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -1146,6 +1159,22 @@ Run: `.venv/bin/pytest tests/test_services.py -v` → 3 PASS. Full suite green.
 git add custom_components/speechify_tts/ tests/test_services.py
 git commit -m "feat: list_voices discovery service"
 ```
+
+**Adaptations applied (HA 2026.10.4, 2026-12-14):**
+
+1. Service schemas use `probatio.Schema`/`probatio.In` (HA 2026.x replaced
+   voluptuous in core; `hass.services.async_register` accepts it).
+2. `return_response=True` requires registering with
+   `supports_response=SupportsResponse.OPTIONAL`; otherwise the call raises
+   `ServiceValidationError("...can't be called with return_response=True")`.
+3. Error copy is shared, not duplicated: extracted `api_error_message()` and
+   `NETWORK_ERROR_MESSAGE` into `api.py` and reused them in `tts.py`'s
+   `async_speak` so the service and the TTS platform surface identical text.
+4. Zero-entry correction (see note under Step 1): the service registers in
+   domain `async_setup`, which HA runs when the component loads — not "regardless
+   of entries". The no-entry test sets the component up explicitly.
+5. Filter test also asserts `gender`/`model` are forwarded (plan only checked
+   `type`/`locale`).
 
 ---
 

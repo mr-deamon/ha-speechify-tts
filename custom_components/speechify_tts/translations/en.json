@@ -97,5 +97,29 @@
       "cannot_connect": "Could not reach the Speechify API.",
       "no_profiles": "No voice profiles exist yet — add one first."
     }
+  },
+  "services": {
+    "list_voices": {
+      "name": "List voices",
+      "description": "Fetch the Speechify voice catalog. Combine with response_variable to capture the result.",
+      "fields": {
+        "voice_type": {
+          "name": "Voice type",
+          "description": "Only list voices of this type."
+        },
+        "locale": {
+          "name": "Locale",
+          "description": "Only list voices for this locale (e.g. de-DE)."
+        },
+        "gender": {
+          "name": "Gender",
+          "description": "Only list voices with this gender."
+        },
+        "model": {
+          "name": "Model",
+          "description": "Only list voices that support this model."
+        }
+      }
+    }
   }
 }

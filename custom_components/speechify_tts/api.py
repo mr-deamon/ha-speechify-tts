@@ -33,6 +33,23 @@ class SpeechifyApiError(Exception):
         super().__init__(f"({status} {code}): {message}")
 
 
+def api_error_message(err: "SpeechifyApiError") -> str:
+    """Map a SpeechifyApiError to the user-facing message shown by HA.
+
+    Shared by the TTS platform and the list_voices service so both surface
+    the same copy (e.g. the model_retired hint and the 402 credits prefix).
+    """
+    msg = f"Speechify TTS error ({err.status} {err.code}): {err.message}"
+    if err.code == "model_retired":
+        msg += " — try model 'simba-3.5'"
+    if err.status == 402:
+        msg = f"Speechify plan or credits required: {msg}"
+    return msg
+
+
+NETWORK_ERROR_MESSAGE = "Could not reach the Speechify API — check network and try again"
+
+
 @dataclass(frozen=True)
 class SpeechAudio:
     """Synthesized audio: file extension (e.g. ``.mp3``) and raw bytes."""

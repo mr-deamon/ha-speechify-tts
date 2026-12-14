@@ -1,0 +1,42 @@
+list_voices:
+  name: List voices
+  description: >-
+    Fetch the Speechify voice catalog. Combine with response_variable to
+    capture the result, e.g. response_variable: voices, then use
+    {{ voices.voices }} in templates.
+  fields:
+    voice_type:
+      name: Voice type
+      description: Only list voices of this type.
+      example: shared
+      selector:
+        select:
+          options:
+            - shared
+            - personal
+    locale:
+      name: Locale
+      description: Only list voices for this locale (e.g. de-DE).
+      example: de-DE
+      selector:
+        text:
+    gender:
+      name: Gender
+      description: Only list voices with this gender.
+      example: female
+      selector:
+        select:
+          options:
+            - male
+            - female
+            - not_specified
+    model:
+      name: Model
+      description: Only list voices that support this model.
+      example: simba-3.5
+      selector:
+        select:
+          options:
+            - simba-3.5
+            - simba-3.2
+            - simba-3.0
