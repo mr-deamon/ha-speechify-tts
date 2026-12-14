@@ -51,6 +51,7 @@ HA-ElevenLabs-Custom-TTS: HACS custom component; config flow (API key), native T
 - Non-English UI translations.
 - CI workflows (tests + `hacs.json` keep it release-ready without the overhead).
 - Region-pinned endpoints (`eu.`/`us.`).
+- HA voices API (`async_get_supported_voices`): the Assist pipeline voice picker stays empty; pick voices via the `list_voices` service or saved profiles.
 
 ## 4. Architecture
 
@@ -202,6 +203,7 @@ speechifyai-tts/
 | Long text | Hard error > 2,000 chars | Auto-chunking (breaks sentence prosody; complexity). |
 | Discovery service name | `list_voices` | `get_voices` (ElevenLabs parity) — renameable at implementation if preferred. |
 | 401 after setup | Error + log | Reauth flow (deferred to v1.x). |
+| Assist voice picker | Skip in v1 — no `async_get_supported_voices` (user decision 2026-12-14); `list_voices` service + profiles cover voice choice | Implement voices API (extra scope beyond spec; pipeline picker would need live catalog calls per language). |
 
 ## 15. Open items to verify during implementation (live key available)
 

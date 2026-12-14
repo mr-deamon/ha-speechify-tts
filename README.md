@@ -167,6 +167,10 @@ automation:
 
 ---
 
+## Known limitations
+
+- The Assist pipeline voice picker does not list Speechify voices (the integration doesn't implement HA's voices API). Pick voices via the `list_voices` service or saved voice profiles.
+
 ## Development
 
 This repository includes a pytest suite and a live smoke-test script.
