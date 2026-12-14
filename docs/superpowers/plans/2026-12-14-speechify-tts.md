@@ -788,7 +788,7 @@ git commit -m "feat: TTS platform with profile resolution and error mapping"
 
 **Flow behavior (exact):**
 
-- Step `user`: single `Text` field `token` (password type in UI via strings). Validate: `list_voices(max_voices=1)`. `SpeechifyApiError` with status 401 → `self.async_set_errors(base_errors={"invalid_auth"})`, re-show form. Any other `SpeechifyApiError` or `aiohttp.ClientError`/`TimeoutError` → `base_errors={"cannot_connect"}`, re-show form.
+- Step `user`: single `Text` field `token` (password type in UI via strings). **Duplicate check first** (`sha256` unique id → `_abort_if_unique_id_configured()`), then validate: `list_voices(max_voices=1)`. `SpeechifyApiError` with status 401 → re-show form with `errors={"base": "invalid_auth"}`. Any other `SpeechifyApiError` or `aiohttp.ClientError`/`TimeoutError` → `errors={"base": "cannot_connect"}`, re-show form.
 - On valid key: `unique_id = hashlib.sha256(token.encode()).hexdigest()`; `self._abort_if_unique_id_configured()` (abort reason `already_configured`); store token; then fetch voice options via `fetch_voice_select_options`. Fetch OK → show step `defaults`. Fetch failed → **skip step `defaults` entirely**, create the entry with token only, log a warning (Review Focus #4).
 - Step `defaults`: fields `set_defaults` (Boolean, default `True`), `voice` (SelectSelector from fetched options), `model` (SelectSelector of `const.MODELS`, default `simba-3.5`), `language` (optional Text). `set_defaults=False` → create entry with token only. Otherwise create entry with `data = {CONF_TOKEN, CONF_DEFAULT_VOICE_ID, CONF_DEFAULT_MODEL, CONF_DEFAULT_LANGUAGE?}` (language only when non-empty).
 - `async_create_entry(title="Speechify TTS", data=...)`.
@@ -800,6 +800,9 @@ git commit -m "feat: TTS platform with profile resolution and error mapping"
 ```python
 """Tests for the Speechify config flow."""
 import hashlib
+
+import aiohttp
+import aresponses
 import pytest
 from homeassistant import config_entries
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -832,8 +835,9 @@ async def test_invalid_key_shows_error(aresponses, hass):
 
 
 async def test_valid_key_creates_entry_with_defaults(aresponses, hass):
+    # The flow makes two /v1/voices calls (validation + catalog fetch).
     aresponses.add("api.speechify.ai", "/v1/voices", "get",
-                   json_response(_voices_body()))
+                   json_response(_voices_body()), repeat=aresponses.INFINITY)
     result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={const.CONF_TOKEN: TOKEN})
@@ -852,6 +856,7 @@ async def test_valid_key_creates_entry_with_defaults(aresponses, hass):
 
 
 async def test_duplicate_key_rejected(aresponses, hass):
+    # No mock registered: the unique-id check must abort before any HTTP call.
     dup = MockConfigEntry(domain=const.DOMAIN, title="Speechify TTS",
                           data={const.CONF_TOKEN: TOKEN},
                           unique_id=hashlib.sha256(TOKEN.encode()).hexdigest())
@@ -865,7 +870,7 @@ async def test_duplicate_key_rejected(aresponses, hass):
 
 async def test_skip_defaults_creates_entry(aresponses, hass):
     aresponses.add("api.speechify.ai", "/v1/voices", "get",
-                   json_response(_voices_body()))
+                   json_response(_voices_body()), repeat=aresponses.INFINITY)
     result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={const.CONF_TOKEN: TOKEN})
@@ -888,6 +893,18 @@ async def test_catalog_fetch_failure_still_creates_entry(aresponses, hass):
     assert result["type"] == "create_entry"  # defaults step skipped, entry created
     entry = hass.config_entries.async_entries(const.DOMAIN)[0]
     assert const.CONF_DEFAULT_VOICE_ID not in entry.data
+
+
+async def test_cannot_connect_on_network_error(aresponses, hass):
+    async def handler(request):
+        raise aiohttp.ClientConnectionError("boom")
+
+    aresponses.add("api.speechify.ai", "/v1/voices", "get", handler)
+    result = await _start_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input={const.CONF_TOKEN: TOKEN})
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "cannot_connect"}
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -898,8 +915,25 @@ Expected: FAIL — no config flow registered for `speechify_tts` (flow init rais
 - [ ] **Step 3: Implement `helpers.py`, `config_flow.py`, `strings.json`, `translations/en.json`**
 
 - `helpers.py` per the Interfaces block (uses `SpeechifyClient`; sort + cap + label exactly as specified).
-- `config_flow.py`: `SpeechifyConfigFlow` per the Flow behavior block; build SelectSelector schemas dynamically (`selector.SelectSelector([selector.SelectOptionDict(value=..., label=...) for ...])`) from fetched options; `token` field uses `selector.TextSelector` with password? — HA config-flow password inputs: use `selector.TextSelector` and mark password via strings/`sensitive`? Current HA: `cv`/selectors have no password flag on TextSelector; use plain Text and note the UI shows it as typed text — acceptable for v1 personal use (document in README).
+- `config_flow.py`: `SpeechifyConfigFlow` per the Flow behavior block; build SelectSelector schemas dynamically (`SelectSelector(SelectSelectorConfig(options=[SelectOptionDict(value=..., label=...) ...]))`) from fetched options; `token` field uses `TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))` — HA 2026.x has a real password input type (the pre-2026 "no password flag" note is obsolete).
 - `strings.json` + `translations/en.json` (identical content): `config.step.user/data.token`, `config.step.defaults/*`, `config.error.invalid_auth` ("The API key was rejected by Speechify. Check it at platform.speechify.ai."), `config.error.cannot_connect` ("Could not reach the Speechify API."), `config.abort.already_configured` ("This API key is already configured.").
+
+**Adaptations applied (HA 2026.10.4, 2026-12-14):**
+
+1. Flow APIs changed: `async_set_unique_id` is now `async` (must be awaited);
+   `async_show_form`/`async_create_entry` are sync (no `await`); schemas use
+   `probatio.Schema`/`Required`/`Optional` (voluptuous replacement).
+2. Duplicate check runs BEFORE key validation (the plan's own duplicate test
+   registers no HTTP mock, and aborting before an API call is strictly better
+   UX — an identical key hashes to an identical unique id anyway).
+3. `voice` is `Optional` in the defaults schema (the skip path submits only
+   `{"set_defaults": False}`); server-side guard re-shows the form with a
+   new `voice_required` error string when defaults are requested without a
+   voice (one string beyond the plan's list).
+4. Multi-request aresponses routes need `repeat=aresponses.INFINITY`
+   (validation + catalog fetch = two GETs).
+5. Added a sixth test (`test_cannot_connect_on_network_error`) covering the
+   non-401 API-error → `cannot_connect` mapping.
 
 - [ ] **Step 4: Run tests to verify they pass**
 

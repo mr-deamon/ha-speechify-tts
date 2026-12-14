@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Speechify TTS",
+        "description": "Enter your Speechify Build API key. You can create one at platform.speechify.ai.",
+        "data": {
+          "token": "API key"
+        }
+      },
+      "defaults": {
+        "title": "Default voice settings",
+        "description": "Optionally choose a default voice, model and language. You can change these later via the integration's Configure option, or skip this step and set them there.",
+        "data": {
+          "set_defaults": "Set defaults now",
+          "voice": "Voice",
+          "model": "Model",
+          "language": "Language (e.g. de-DE; leave empty to use the voice's own language)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The API key was rejected by Speechify. Check it at platform.speechify.ai.",
+      "cannot_connect": "Could not reach the Speechify API.",
+      "voice_required": "Pick a voice, or turn off 'Set defaults now' to configure later."
+    },
+    "abort": {
+      "already_configured": "This API key is already configured."
+    }
+  }
+}
