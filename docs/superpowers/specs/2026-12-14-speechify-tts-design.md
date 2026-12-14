@@ -97,8 +97,8 @@ speechifyai-tts/
 - `SpeechifyClient(session: aiohttp.ClientSession, token: str, base_url: str = "https://api.speechify.ai")`.
 - `async speech(text, voice_id, model, audio_format="mp3", language=None, text_normalization=True, loudness_normalization=False) -> SpeechAudio(extension, data: bytes)`
   - POSTs `/v1/audio/speech`; always sends `audio_format="mp3"` unless told otherwise; base64-decodes `audio_data`; returns `(".mp3", bytes)`.
-- `async list_voices(voice_type=None, locale=None, gender=None, model=None) -> list[Voice]`
-  - GETs `/v1/voices` with filters; follows pagination (`limit=200`, follow `next_cursor` while `has_more`) and returns the full list.
+- `async list_voices(voice_type=None, locale=None, gender=None, model=None, max_voices=None) -> list[Voice]`
+  - GETs `/v1/voices` with filters; follows pagination (`limit=200`, follow `next_cursor` while `has_more`) and returns the full list — or stops early once `max_voices` voices are collected (used for cheap auth validation, e.g. `max_voices=1`).
 - `Voice` dataclass: `id, display_name, type, locale, gender, models, staff_pick_rank, tags, preview_audio` (unknown/extra fields ignored).
 - `SpeechifyApiError(code: str, message: str, status: int, request_id: str | None)` raised on any non-2xx, built from the error envelope; `fields` (validation errors) appended to the message when present.
 - Explicit `aiohttp.ClientTimeout(total=60)` on synthesis requests (speech generation can be slow); shorter (15s) for voice listing. Never use deprecated per-request timeout kwargs.
@@ -106,10 +106,13 @@ speechifyai-tts/
 
 ## 6. Config flow
 
-- **Step 1 — API key:** `Text` input, password-type. Validated live: `list_voices()` with limit 1 semantics (single page fetch). 401/invalid → form error `invalid_auth` (strings.json message). Success → entry created.
+- **Step 1 — API key:** `Text` input, password-type. Validated live: `list_voices(max_voices=1)` (single page fetch). 401/invalid → form error `invalid_auth` (strings.json message). Success → entry created.
 - **Unique ID:** SHA-256 hash of the API key, so the same key cannot be set up twice (avoids the reference's "API key as unique ID" mistake — the raw key is never the unique ID).
 - **Step 2 — Defaults:** single form with:
-  - `voice` — `SelectSelector` whose options are built live from the account catalog (label `Display name (id) — locale, type`; value = voice id). If the catalog fetch fails, step 2 is skipped and defaults fall back to `staff_pick_rank == 1` voice per locale at runtime… simpler: make step 2 skippable; empty defaults mean "resolve at call time from catalog's top staff pick" is NOT done — instead the entity requires a profile or explicit voice (see §8 resolution rules). Decision: step 2 optional; if skipped, `tts.speak` without options/profile errors with a clear "configure a default voice or profile first" message.
+  - `voice` — `SelectSelector` whose options are built live from the account catalog (label `Display name (id) — locale, type`; value = voice id).
+  - `model` — `SelectSelector` [`simba-3.5` (default), `simba-3.2`, `simba-3.0`].
+  - `language` — optional text (e.g. `de-DE`).
+  - The step is **skippable**. If no default voice is configured, a `tts.speak` call without a profile or explicit `voice_id` option fails with a clear "configure a default voice or voice profile first" error — no silent fallback voice.
   - `model` — `SelectSelector` [`simba-3.5` (default), `simba-3.2`, `simba-3.0`].
   - `language` — optional text (e.g. `de-DE`).
 - Entry title: "Speechify TTS" (plus account hint if available).
@@ -128,7 +131,7 @@ speechifyai-tts/
 
 - `SpeechifyTTSEntity(TTSEntity)`; entity id `tts.speechify_tts` (default naming); supports `tts.speak`, `tts.cloud_say`, Assist pipelines.
 - `async_get_tts_audio(message, language, options)` → `(extension, data)` or raise:
-  1. **Length guard:** if spoken-length of `message` > 2,000 chars → `HomeAssistantError` ("message too long for Speechify (2,000 character limit)") before any API call.
+  1. **Length guard:** if `len(message)` > 2,000 characters → `HomeAssistantError` ("message too long for Speechify (2,000 character limit)") before any API call. (v1 wraps nothing in SSML, so raw length equals spoken length; users sending their own SSML may be rejected slightly early — acceptable.)
   2. **Settings resolution** (later wins): entry defaults (voice, model, language) → profile named in `options["voice_profile"]` (missing profile → clear error naming available profiles) → explicit keys in `options` (`voice_id`, `model`, `language`, `text_normalization`, `loudness_normalization`).
   3. **Call** `api.speech(...)`; return `(".mp3", bytes)`.
   4. **Language handling:** if no language resolved from profile/options, pass HA's `language` argument through as-is; verify live whether bare ISO-639-1 codes (`de`) are accepted or `de-DE` form is required (open item §15.1) and normalize if needed.
@@ -172,7 +175,7 @@ speechifyai-tts/
 
 - **Stack:** `pytest` + `pytest-homeassistant-custom-component` (version matched to target HA release) + `aresponses` for HTTP mocking.
 - **Suites:**
-  - `test_api.py`: request headers/body shape, base64 decode, pagination loop (incl. short-page-but-`has_more` case), error envelope → `SpeechifyApiError` mapping (401/402/429/400 validation).
+  - `test_api.py`: request headers/body shape, base64 decode, pagination loop (incl. short-page-but-`has_more` case), `max_voices` early stop, error envelope → `SpeechifyApiError` mapping (401/402/429/400 validation).
   - `test_config_flow.py`: invalid key blocked, successful setup stores hashed unique id, defaults stored, duplicate-key rejection.
   - `test_options_flow.py`: menu navigation, defaults edit, profile add/edit/delete, duplicate profile name rejected, voice beyond cap still selectable.
   - `test_tts.py`: precedence defaults < profile < call options, missing profile error, length guard, happy path returns mp3 bytes, error mapping to `HomeAssistantError`.
