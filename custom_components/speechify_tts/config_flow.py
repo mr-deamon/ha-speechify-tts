@@ -40,6 +40,17 @@ USER_STEP_SCHEMA = probatio.Schema(
 MODEL_OPTIONS = [SelectOptionDict(label=model, value=model) for model in const.MODELS]
 
 
+async def _validate_token(session: aiohttp.ClientSession, token: str) -> str | None:
+    """Validate a key and return the corresponding form error, if any."""
+    try:
+        await SpeechifyClient(session, token).list_voices(max_voices=1)
+    except SpeechifyApiError as err:
+        return "invalid_auth" if err.status == 401 else "cannot_connect"
+    except (aiohttp.ClientError, TimeoutError):
+        return "cannot_connect"
+    return None
+
+
 class SpeechifyConfigFlow(ConfigFlow, domain=const.DOMAIN):
     """Handle the Speechify TTS config flow."""
 
@@ -72,15 +83,8 @@ class SpeechifyConfigFlow(ConfigFlow, domain=const.DOMAIN):
             self.token = token
 
             session = async_get_clientsession(self.hass)
-            client = SpeechifyClient(session, token)
-            try:
-                await client.list_voices(max_voices=1)
-            except SpeechifyApiError as err:
-                errors = {
-                    "base": "invalid_auth" if err.status == 401 else "cannot_connect"
-                }
-            except (aiohttp.ClientError, TimeoutError):
-                errors = {"base": "cannot_connect"}
+            if error := await _validate_token(session, token):
+                errors = {"base": error}
 
             if not errors:
                 try:
@@ -102,6 +106,28 @@ class SpeechifyConfigFlow(ConfigFlow, domain=const.DOMAIN):
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(USER_STEP_SCHEMA, user_input),
             errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Replace the API key without losing voice settings or profiles."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token = user_input[const.CONF_TOKEN].strip()
+            unique_id = hashlib.sha256(token.encode()).hexdigest()
+            entry = self._get_reconfigure_entry()
+            existing = await self.async_set_unique_id(unique_id)
+            if existing is not None and existing.entry_id != entry.entry_id:
+                self._abort_if_unique_id_configured()
+            if error := await _validate_token(async_get_clientsession(self.hass), token):
+                errors = {"base": error}
+            else:
+                return self.async_update_reload_and_abort(
+                    entry, unique_id=unique_id, data_updates={const.CONF_TOKEN: token}
+                )
+        return self.async_show_form(
+            step_id="reconfigure", data_schema=USER_STEP_SCHEMA, errors=errors
         )
 
     def _defaults_schema(self) -> probatio.Schema:

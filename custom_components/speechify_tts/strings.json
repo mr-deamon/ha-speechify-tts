@@ -8,6 +8,13 @@
           "token": "API key"
         }
       },
+      "reconfigure": {
+        "title": "Update API key",
+        "description": "Enter a new Speechify Build API key. Existing voice settings and profiles will be kept.",
+        "data": {
+          "token": "API key"
+        }
+      },
       "defaults": {
         "title": "Default voice settings",
         "description": "Optionally choose a default voice, model and language. You can change these later via the integration's Configure option, or skip this step and set them there.",

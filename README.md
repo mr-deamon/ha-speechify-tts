@@ -156,7 +156,7 @@ automation:
 
 | Symptom | Likely cause / fix |
 | --- | --- |
-| `401` / "API key was rejected" | The key is wrong or revoked. Create a new one at <https://platform.speechify.ai> and re-enter it via **Configure** (or remove and re-add the integration). |
+| `401` / "API key was rejected" | The key is wrong or revoked. Create a new one at <https://platform.speechify.ai>, then go to **Settings → Devices & Services → Speechify TTS** and select **Reconfigure** from the entry's three-dot menu. Voice profiles are preserved. |
 | `402` / "plan or credits required" | Your Speechify plan is out of credits or the model isn't included. Check your Speechify billing/plan. |
 | `429` / rate limit | You're sending too many requests. Slow down or add delays; Speechify applies per-key rate limits. |
 | "Message too long for Speechify (2000 character limit)" | Split long text into chunks of ≤ 2000 characters. |
